@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 
-async function fixture(t, exitCode = 0, empty = false) {
+async function fixture(t, exitCode = 0, empty = false, args = ["https://github.com/owner/repo/pull/42"]) {
   const root = await mkdtemp(join(tmpdir(), "review-launcher-"));
   await mkdir(join(root, "bin"));
   await mkdir(join(root, "tools"));
@@ -25,7 +25,7 @@ async function fixture(t, exitCode = 0, empty = false) {
   await write("lsof", "#!/bin/bash\nexit 0\n");
   await write("open", `#!/bin/bash\nprintf '%s' "$1" > '${root}/opened-url'\n`);
   t.after(() => rm(root, { recursive: true, force: true }));
-  const child = spawn("bash", [join(root, "bin/review"), "https://github.com/owner/repo/pull/42"], {
+  const child = spawn("bash", [join(root, "bin/review"), ...args], {
     env: { ...process.env, PATH: join(root, "tools") + ":" + process.env.PATH },
     cwd: root,
   });
@@ -83,3 +83,13 @@ test("an empty scoped comparison exits successfully without opening a stale view
   assert.match(result.output, /No changes: true/);
   await assert.rejects(readFile(join(result.root, "opened-url")), { code: "ENOENT" });
 });
+
+
+for (const args of [["--local", "main", "--since", "HEAD"], ["--since", "HEAD", "--local", "main"]]) {
+  test(`launcher treats ${args[0]} as a heading argument, never a Node option`, async t => {
+    const result = await fixture(t, 0, true, args);
+    assert.equal(result.code, 0, result.stderr);
+    assert.doesNotMatch(result.stderr, /bad option/);
+    await assert.rejects(readFile(join(result.root, "opened-url")), { code: "ENOENT" });
+  });
+}

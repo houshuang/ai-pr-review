@@ -131,7 +131,7 @@ fi
 
 choose_provider
 printf '%s - review %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$LOG_FILE"
-node --input-type=module -e 'import {reviewHeading} from "./src/terminal-progress.js"; console.log("\n" + reviewHeading(process.argv[1]) + "\n");' "$1"
+node --input-type=module -e 'import {reviewHeading} from "./src/terminal-progress.js"; console.log("\n" + reviewHeading(process.argv[1]) + "\n");' -- "$1"
 
 # Keep the generator status separate from the live display and log writer.
 set +e
