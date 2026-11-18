@@ -35,6 +35,28 @@ The first run asks whether Claude or Codex should generate walkthroughs by defau
   - Claude: an Anthropic API key (`export ANTHROPIC_API_KEY=sk-ant-...` or add it to `.env`) for writing the walkthrough, plus the [Claude Code CLI](https://docs.claude.com/en/docs/claude-code) (`claude`, logged in) for repository research, section descriptions, repository chat and review-tip checks
   - Codex: the [Codex CLI](https://github.com/openai/codex), installed and logged in (`codex login`). Use a current CLI with `--ignore-user-config`, `--output-schema` and the feature flags described below.
 
+## Explain only changes after a review or commit
+
+`review-code` is an alias for `review`. Use the explicit `--since` mode when you want the later changes rather than a rewritten walkthrough of the whole PR:
+
+```sh
+./bin/review https://github.com/owner/repo/pull/123 --since 'review:LOGIN'
+./bin/review https://github.com/owner/repo/pull/123 --since 'https://github.com/owner/repo/pull/123#pullrequestreview-456'
+./bin/review https://github.com/owner/repo/pull/123 --since COMMIT
+./bin/review https://github.com/owner/repo/pull/123 --since last-walkthrough
+./bin/review --local main --since HEAD~3
+```
+
+`review:LOGIN` pins that person's latest submitted, non-dismissed review. An explicit review URL pins that specific submitted review. The report records the requested commit, effective baseline and head. Run from a matching checkout to reuse its history; when invoked elsewhere, the tool loads bounded history in its pinned repository cache. Unavailable or insufficient history causes an error, never a fallback to the full PR.
+
+After a rebase, the tool checks the exact cumulative feature patch (including full blob identities and literal whitespace) against the current PR prefix. Matching the final commit alone would miss amendments to earlier reviewed commits. At most 500 current-branch prefix candidates are checked. Only one equivalent prefix is accepted; otherwise choose an explicit current-branch baseline. Concurrent base edits to the same blobs can make an otherwise legitimate rebase unverifiable; the tool refuses rather than guessing. Later merged-main drift is also rejected if it cannot be isolated this way.
+
+If a full walkthrough exists at the checkpoint, it supplies historical orientation only. Without one, the scoped walkthrough is generated directly. Scoped reports have separate artifacts, cache entries and progress; neither the full walkthrough nor `walkthrough-data.json` is overwritten. An empty comparison returns success without a model call or opening an unrelated viewer. `--diff` is incompatible because a patch file has no pinned history.
+
+The same generation, diff renderer and static export are used. Only the baseline-to-head diff drives file counts, code hunks, research and validation; unchanged callers remain available for context. Scope banners distinguish earlier approvals from the current head. GitHub line comments and review submission are disabled for scoped reports because a delta's old-side coordinates are not the whole PR's coordinates.
+
+The explicitly invoked Claude/Codex skill is in [`skills/review-code-since`](skills/review-code-since/SKILL.md). Codex uses that directory with `allow_implicit_invocation: false`; Claude uses its `claude` subdirectory with `disable-model-invocation: true`. The shared instructions cover HTML export, provenance, prior walkthroughs and verifying colored inline diffs. Ordinary full-PR requests keep the existing workflow.
+
 ## How it works
 
 ```

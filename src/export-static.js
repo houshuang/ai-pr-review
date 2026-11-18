@@ -6,6 +6,7 @@
  */
 
 import { md } from "./utils.js";
+import { scopeDescription } from "./scope-description.js";
 import { savedExplanations } from "./server-explanation.js";
 import { readFileSync, writeFileSync, existsSync } from "fs";
 import { resolve, dirname, basename } from "path";
@@ -104,6 +105,7 @@ function renderHeader(meta, wt, reviews) {
       <div class="kicker">Code Review Walkthrough</div>
       <h1>${esc(wt.title)}</h1>
       <p class="subtitle">${esc(wt.subtitle)}</p>
+      ${meta.scope ? `<p class="description-provenance">${esc(scopeDescription(meta.scope))}</p>` : ""}
       <div class="meta">
         ${meta.author ? `<span class="meta-item meta-author">by ${esc(meta.author)}</span>` : ""}
         ${meta.url ? `<span class="meta-item"><a href="${esc(meta.url)}" target="_blank">PR Link &#x2197;</a></span>` : ""}
@@ -905,7 +907,7 @@ async function main() {
     jsonPath = resolve(inputPath);
   } else {
     jsonPath = resolve(__dirname, "..", "public", "walkthroughs", `${inputPath}.json`);
-    if (!existsSync(jsonPath)) {
+    if (inputPath === "walkthrough-data") {
       jsonPath = resolve(__dirname, "..", "public", "walkthrough-data.json");
     }
   }

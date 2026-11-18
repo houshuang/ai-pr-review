@@ -1,11 +1,11 @@
 import { h } from "preact";
 import { useState, useCallback } from "preact/hooks";
-import { isGitHubPR, lineSelection } from "../state";
+import { canPostReview, lineSelection } from "../state";
 import { postComment, postCommentRange } from "../api";
 
 
 export function CommentComposer({ filePath }) {
-  if (!isGitHubPR()) return null;
+  if (!canPostReview()) return null;
 
   const [body, setBody] = useState("");
   const [startLine, setStartLine] = useState("");

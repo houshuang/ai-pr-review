@@ -2,7 +2,7 @@ import {
   diffViewMode, darkMode, showComments, hideReviewed,
   collapsedSections, collapsedHunks, viewMode, data,
   reviewState, actionPanelOpen, currentSectionIndex,
-  saveReviewState, clearSet, isGitHubPR, getFileCoverage,
+  saveReviewState, clearSet, canPostReview, getFileCoverage,
 } from "./state";
 import { refreshComments, exportStaticHtml } from "./api";
 import { toggleChat } from "./components/ChatThread";
@@ -16,7 +16,7 @@ export function getActionItems(callbacks) {
     toggleShortcutsModal,
   } = callbacks || {};
 
-  const gh = isGitHubPR();
+  const gh = canPostReview();
   const commentCount = data.value?.comments?.length || 0;
   const d = data.value;
 

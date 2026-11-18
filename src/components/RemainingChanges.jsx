@@ -4,7 +4,7 @@ import { useCallback } from "preact/hooks";
 import {
   data, reviewState, collapsedSections, collapsedHunks, diffViewMode,
   showComments, hideReviewed, parsedFiles,
-  setReviewed, toggleSet, addToSet, saveReviewState, isGitHubPR,
+  setReviewed, toggleSet, addToSet, saveReviewState, canPostReview,
 } from "../state";
 import { getCommentThreads } from "../api";
 import { groupFilesByDirectory, getFileStats } from "../utils";
@@ -213,7 +213,7 @@ function RemainingFile({ filePath, rs, pf, hunkCollapsed, mode, comments }) {
             </div>
           )}
           {comments && fileComments.length > 0 && <FileComments filePath={filePath} />}
-          {isGitHubPR() && comments && <CommentComposer filePath={filePath} />}
+          {canPostReview() && comments && <CommentComposer filePath={filePath} />}
         </>
       )}
     </div>

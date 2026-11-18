@@ -33,6 +33,7 @@ usage() {
   echo "  --claude            Use Claude for walkthrough/chat (tip checks use Codex)"
   echo "  --codex             Use Codex for walkthrough/chat and tip checks"
   echo "  --set-default X     Save claude or codex as the default provider"
+  echo "  --since POINT       Explain only changes since a commit, review URL, review:USER, or last-walkthrough"
   echo "  --force             Skip the cached walkthrough and regenerate from scratch"
   echo ""
   echo "The first run asks which provider to use by default and saves the answer to"
@@ -146,6 +147,11 @@ if [ $exit_code -ne 0 ]; then
   log ""
   log "Generation failed (exit code $exit_code). Log saved to: $LOG_FILE"
   exit $exit_code
+fi
+
+# Empty scoped comparisons are successful and must not open an unrelated cached report.
+if grep -q "^No changes: true$" "$LOG_FILE"; then
+  exit 0
 fi
 
 # Extract the slug from generator output

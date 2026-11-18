@@ -130,7 +130,7 @@ export function createExplanationHandler({
         const meta = { ...review.meta, diffBaseSha: review.meta.diffBaseSha || diffBases.get(revisionKey) };
         const ctx = await context(meta, review.diff, repositoryCache(root), { includeBase: body.reference?.revision === 'base' });
         const baseSha = ctx.base?.provenance.match(/^committed snapshot ([a-f0-9]{40,64})$/)?.[1];
-        if (baseSha && review.meta.headSha) diffBases.set(revisionKey, baseSha);
+        if (baseSha && review.meta.headSha && !review.meta.diffBaseSha) diffBases.set(revisionKey, baseSha);
         try {
           result = await source(ctx, body.reference || {});
         } finally {

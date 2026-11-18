@@ -1,0 +1,6 @@
+interface:
+  display_name: "Explain changes since a review"
+  short_description: "Walk through only changes after a chosen checkpoint"
+  default_prompt: "Use $review-code-since to explain the changes after the selected review or commit as a private HTML walkthrough."
+policy:
+  allow_implicit_invocation: false

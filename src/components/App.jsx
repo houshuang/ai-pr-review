@@ -1,5 +1,6 @@
 import { DetailedDescription, descriptionScope } from "./DetailedDescription";
 import { h } from "preact";
+import { scopeDescription } from "../scope-description";
 import { useEffect, useCallback, useState } from "preact/hooks";
 import {
   data, parsedFiles, viewMode, darkMode, actionPanelOpen,
@@ -307,6 +308,7 @@ export function App() {
       {walkthroughChanged && <div class="stale-banner">
         A newer walkthrough is available. <button class="btn btn-sm" onClick={() => window.location.reload()}>Reload walkthrough</button>
       </div>}
+      {data.value.meta.scope && <p className="scope-banner" role="status">{scopeDescription(data.value.meta.scope)} Read-only report.</p>}
       <StaleBanner />
       <Layout callbacks={callbacks} />
       <ChatThread />

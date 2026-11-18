@@ -1,4 +1,4 @@
-import { data, isGitHubPR, fileContentCache, diffViewMode } from "./state";
+import { data, isGitHubPR, canPostReview, fileContentCache, diffViewMode } from "./state";
 
 export async function ghApi(method, endpoint, body) {
   const resp = await fetch("/api/gh", {
@@ -31,7 +31,7 @@ export function getCommentThreads(filePath) {
 }
 
 export async function postComment(path, line, side, body) {
-  if (!isGitHubPR()) return;
+  if (!canPostReview()) return;
   const { owner, repo, number } = data.value.meta;
   const commitId = await getHeadSha();
 
@@ -55,7 +55,7 @@ export async function postComment(path, line, side, body) {
 }
 
 export async function postCommentRange(path, startLine, endLine, side, body) {
-  if (!isGitHubPR()) return;
+  if (!canPostReview()) return;
   const { owner, repo, number } = data.value.meta;
   const commitId = await getHeadSha();
 
@@ -81,7 +81,7 @@ export async function postCommentRange(path, startLine, endLine, side, body) {
 }
 
 export async function submitReview(event, body) {
-  if (!isGitHubPR()) return;
+  if (!canPostReview()) return;
   const { owner, repo, number } = data.value.meta;
 
   const result = await ghApi("POST", `repos/${owner}/${repo}/pulls/${number}/reviews`, {
@@ -101,7 +101,7 @@ export async function submitReview(event, body) {
 }
 
 export async function refreshComments() {
-  if (!isGitHubPR()) return;
+  if (!canPostReview()) return;
   const { owner, repo, number } = data.value.meta;
 
   try {

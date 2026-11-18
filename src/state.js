@@ -1,3 +1,4 @@
+import { reviewStorageKey } from "./scope-description";
 import { signal, computed, effect } from "@preact/signals";
 import { allocateFragments } from "./file-fragments";
 
@@ -53,7 +54,7 @@ export function clearSet(sig) {
 
 // ─── Persistence ─────────────────────────────────────
 function storageKey() {
-  return `review-${data.value?.meta?.url || data.value?.meta?.title || "local"}`;
+  return reviewStorageKey(data.value?.meta);
 }
 
 export function loadReviewState() {
@@ -254,6 +255,10 @@ export function getCommentCountForSection(section) {
 export function isGitHubPR() {
   const d = data.value;
   return d?.meta?.source === "github" && d?.meta?.owner && d?.meta?.repo && d?.meta?.number;
+}
+
+export function canPostReview() {
+  return isGitHubPR() && !data.value.meta.scope;
 }
 
 // Update review state immutably

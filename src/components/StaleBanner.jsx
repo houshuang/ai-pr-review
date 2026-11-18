@@ -1,3 +1,4 @@
+import { scopeRerunCommand } from "../scope-description";
 import { h } from "preact";
 import { signal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
@@ -71,6 +72,10 @@ export function StaleBanner() {
         const currentSha = pr.head?.sha;
         if (cancelled || !currentSha || currentSha === generatedSha) return;
 
+        if (d.meta.scope) {
+          staleState.value = { currentSha, generatedSha, dismissed: wasDismissed(d.meta, currentSha), compare: null, changedFiles: null };
+          return;
+        }
         let changedFiles = null;
         try {
           changedFiles = changedPatchFiles(d.diff, await pullRequestFiles(owner, repo, number));
@@ -123,6 +128,7 @@ export function StaleBanner() {
 
   const shortOld = state.generatedSha.slice(0, 7);
   const shortNew = state.currentSha.slice(0, 7);
+  const rerun = scopeRerunCommand(d.meta);
   const cmp = state.compare;
   const n = cmp?.commits.length || 0;
 
@@ -135,7 +141,7 @@ export function StaleBanner() {
           {" — "}
           {cmp
             ? <>{n} new commit{n === 1 ? "" : "s"} since this walkthrough ({shortOld} &rarr; {shortNew}):</>
-            : <>The PR has new commits since this walkthrough was generated ({shortOld} &rarr; {shortNew}). Re-run <code>review</code> to update.</>}
+            : <>The PR head changed since this walkthrough was generated ({shortOld} &rarr; {shortNew}). Re-run <code>{rerun}</code> to update.</>}
         </div>
         {cmp && (
           <ul className="stale-commit-list">
@@ -150,7 +156,7 @@ export function StaleBanner() {
         {state.changedFiles && (
           <div className="stale-stats">
             {staleSummary(state.changedFiles.length, Object.keys(staleSections.value).length, cmp?.rebased)}
-            {" "}Re-run <code>review</code> to update.
+            {" "}Re-run <code>{rerun}</code> to update.
           </div>
         )}
         {!state.changedFiles && cmp && !cmp.rebased && (
@@ -158,7 +164,7 @@ export function StaleBanner() {
             {cmp.fileCount} file{cmp.fileCount === 1 ? "" : "s"},{" "}
             <span className="stale-add">+{cmp.additions}</span>{" "}
             <span className="stale-del">&minus;{cmp.deletions}</span>
-            . Re-run <code>review</code> to update.
+            . Re-run <code>{rerun}</code> to update.
           </div>
         )}
       </div>

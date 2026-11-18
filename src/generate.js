@@ -28,6 +28,8 @@ import { WALKTHROUGH_SCHEMA, PATCH_SCHEMA, validateWalkthrough, validatePatch, p
 import { changedDiffFiles } from "./stale-sections.js";
 import { canReuseCache, canPatchCache, configFingerprint, inputHash, hash } from "./cache-policy.js";
 import { fetchLocalDiff, readDiffFile } from "./local-input.js";
+import { scopeDescription } from "./scope-description.js";
+import { sinceArguments, prepareSinceData, sinceSlug, sincePrompt } from "./since-input.js";
 import { withTaskProgress } from "./task-progress.js";
 import { validateOrRepairWalkthrough } from "./walkthrough-repair.js";
 import { researchRepository } from "./repository-research.js";
@@ -544,6 +546,7 @@ async function fetchPRData(prUrl) {
 }
 
 async function fetchPRDataOnce(prUrl) {
+  const sinceMode = Boolean(sinceArguments(process.argv.slice(2)).since);
   const match = prUrl.match(/^https?:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/(\d+)(?:[/?#].*)?$/);
   if (!match) throw new Error(`Invalid PR URL: ${prUrl}`);
   const [, owner, repo, number] = match;
@@ -552,7 +555,7 @@ async function fetchPRDataOnce(prUrl) {
 
   // Use gh CLI to fetch PR data
   const prJson = execFileSync(
-    "gh", ["pr", "view", number, "--repo", `${owner}/${repo}`, "--json", "title,body,url,baseRefName,baseRefOid,headRefName,headRefOid,additions,deletions,changedFiles,commits,files"],
+    "gh", ["pr", "view", number, "--repo", `${owner}/${repo}`, "--json", sinceMode ? "title,body,url,baseRefName,baseRefOid,headRefName,headRefOid" : "title,body,url,baseRefName,baseRefOid,headRefName,headRefOid,additions,deletions,changedFiles,commits,files"],
     GH_OPTIONS
   );
   const pr = JSON.parse(prJson);
@@ -560,7 +563,7 @@ async function fetchPRDataOnce(prUrl) {
   const identity = { source: "github", owner, repo, number: Number(number), title: pr.title, body: pr.body || "", baseSha: pr.baseRefOid, headSha: pr.headRefOid,
     provenance: `github:${owner}/${repo}#${number}:${pr.baseRefOid}:${pr.headRefOid}` };
   let earlyCache = null;
-  if (!process.argv.includes("--force")) {
+  if (!sinceMode && !process.argv.includes("--force")) {
     try {
       const saved = JSON.parse(readFileSync(resolve(__dirname, "..", "public", "walkthroughs", `${owner}-${repo}-${number}.json`), "utf-8"));
       if (canReuseCache(saved, { ...identity, diff: saved.diff }, CONFIG_FINGERPRINT)) {
@@ -621,11 +624,11 @@ async function fetchPRDataOnce(prUrl) {
   // them all concurrently.
   console.log("Fetching diff, comments, reviews, and git history...");
   const [diff, comments, reviews, gitHistory] = await Promise.all([
-    (earlyCache ? Promise.resolve(earlyCache.diff) : fetchDiff()).then(async (d) => {
+    (sinceMode ? Promise.resolve("") : earlyCache ? Promise.resolve(earlyCache.diff) : fetchDiff()).then(async (d) => {
       await recheckHeadSha();
       return d;
     }),
-    execAsync(
+    sinceMode ? Promise.resolve([]) : execAsync(
       "gh", ["api", `repos/${owner}/${repo}/pulls/${number}/comments`, "--paginate"],
       GH_OPTIONS
     ).then((r) => JSON.parse(r.stdout)).catch(() => {
@@ -639,7 +642,7 @@ async function fetchPRDataOnce(prUrl) {
       console.warn("Could not fetch reviews");
       return [];
     }),
-    earlyCache ? Promise.resolve(earlyCache.gitHistory) : fetchGitHistory(owner, repo, number, pr),
+    sinceMode ? Promise.resolve({ commits: [], fileAges: {}, churn: {} }) : earlyCache ? Promise.resolve(earlyCache.gitHistory) : fetchGitHistory(owner, repo, number, pr),
   ]);
 
   return {
@@ -678,6 +681,7 @@ async function fetchPRDataOnce(prUrl) {
       state: r.state,
       body: r.body,
       submittedAt: r.submitted_at,
+      commitId: r.commit_id,
     })),
     gitHistory,
   };
@@ -928,6 +932,8 @@ ${JSON.stringify(previousWalkthrough)}
 
   const lookup = await codeLookupContext(prData);
   const userPrompt = `${previousWalkthrough ? "Update" : "Create"} a walkthrough for this PR.
+
+${sincePrompt(prData)}
 
 ${codeLookupPrompt(lookup, AI_PROVIDER)}
 
@@ -1406,7 +1412,8 @@ async function resolveBranchArg(branch) {
 }
 
 async function main() {
-  const args = process.argv.slice(2).filter((arg) => arg !== "--force");
+  const parsed = sinceArguments(process.argv.slice(2));
+  const args = parsed.args.filter((arg) => arg !== "--force");
 
   if (args.length === 0) {
     console.log("Usage:");
@@ -1424,7 +1431,7 @@ async function main() {
   let prData;
 
   if (args[0] === "--local") {
-    prData = fetchLocalDiff(args[1] || "main");
+    prData = fetchLocalDiff(args[1] || "main", undefined, { metadataOnly: Boolean(parsed.since) });
   } else if (args[0] === "--diff") {
     prData = readDiffFile(args[1]);
   } else if (looksLikeBranchName(args[0])) {
@@ -1433,7 +1440,7 @@ async function main() {
     prData = await fetchPRData(args[0]);
   }
 
-  if (!prData.diff.trim()) {
+  if (!prData.diff.trim() && !parsed.since) {
     console.error("No diff found. Nothing to walk through.");
     process.exit(1);
   }
@@ -1450,6 +1457,21 @@ async function main() {
   } else {
     const identity = prData.repositoryPath || prData.title;
     slug = `${prData.source}-${hash(identity).slice(0, 16)}`;
+  }
+  if (parsed.since) {
+    let fullReview = null;
+    try {
+      fullReview = JSON.parse(readFileSync(resolve(walkthroughsDir, `${slug}.json`), "utf8"));
+      validateWalkthrough(fullReview.walkthrough, fullReview.diff);
+    } catch { fullReview = null; }
+    prData = await prepareSinceData(prData, parsed.since, { fullReview, cacheDir: resolve(__dirname, "..", ".cache", "repos") });
+    console.log(scopeDescription(prData.scope));
+    if (!prData.diff.trim()) {
+      console.log("No changes: true");
+      console.log("No changes after this baseline. No model calls or walkthrough were generated.");
+      return;
+    }
+    slug = sinceSlug(slug, prData);
   }
   const perPrPath = resolve(walkthroughsDir, `${slug}.json`);
 
@@ -1473,7 +1495,7 @@ async function main() {
   const generateWithResearch = async (previous) => {
     log("INFO", "Researching algorithms, invariants and unchanged callers in the reviewed repository...");
     try { prData.research = await researchRepository({ meta: prData, diff: prData.diff, walkthrough: {
-      title: prData.title, overview: prData.body || "", sections: [], file_map: parseDiffIntoFiles(prData.diff).map(file => ({ path: file.path })),
+      title: prData.title, overview: sincePrompt(prData) + (prData.body || ""), sections: [], file_map: parseDiffIntoFiles(prData.diff).map(file => ({ path: file.path })),
     } }, { cacheDir: resolve(__dirname, "..", ".cache/repos"), report: message => log("INFO", message) });
     } catch (error) {
       log("INFO", `Repository research unavailable: ${error.message}. Generating from the diff with this limitation disclosed.`);
@@ -1559,6 +1581,7 @@ async function main() {
       headSha: prData.headSha || null,
       baseSha: prData.baseSha || null,
       diffBaseSha: prData.diffBaseSha || null,
+      ...(prData.scope ? { scope: prData.scope } : {}),
       provenance: prData.provenance,
       repositoryPath: prData.repositoryPath || null,
       generationId: reused ? cached.meta.generationId : randomUUID(),
@@ -1584,7 +1607,7 @@ async function main() {
 
   // Also write to default location for backward compat
   const defaultPath = resolve(__dirname, "..", "public", "walkthrough-data.json");
-  await writeReviewFile(defaultPath, output, { retryTips });
+  if (!prData.scope) await writeReviewFile(defaultPath, output, { retryTips });
 
   console.log(`\nWalkthrough data written to ${perPrPath}`);
   console.log(`Slug: ${slug}`);

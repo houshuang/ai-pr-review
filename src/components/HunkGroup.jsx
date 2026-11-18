@@ -3,7 +3,7 @@ import { h } from "preact";
 import { useCallback } from "preact/hooks";
 import {
   data, reviewState, diffViewMode, collapsedHunks, showFullFile, showComments,
-  findFile, getFragment, goToSection, isGitHubPR, setReviewed, toggleSet, saveReviewState,
+  findFile, getFragment, goToSection, canPostReview, setReviewed, toggleSet, saveReviewState,
   hideReviewed,
 } from "../state";
 import { filterFileToRanges } from "../diff";
@@ -150,7 +150,7 @@ export function HunkGroup({ filePath, fileHunks, sectionId }) {
           ) : null}
 
           {comments && <FileComments filePath={filePath} showsLine={fragment?.showsLine} />}
-          {isGitHubPR() && comments && <CommentComposer filePath={filePath} />}
+          {canPostReview() && comments && <CommentComposer filePath={filePath} />}
         </>
       )}
     </div>

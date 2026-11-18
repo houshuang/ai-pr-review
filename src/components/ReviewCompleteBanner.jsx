@@ -1,12 +1,12 @@
 import { h } from "preact";
 import { useCallback } from "preact/hooks";
-import { getProgress, isGitHubPR } from "../state";
+import { getProgress, canPostReview } from "../state";
 
 export function ReviewCompleteBanner() {
   const progress = getProgress();
   if (progress.pct !== 100 || progress.total === 0) return null;
 
-  const gh = isGitHubPR();
+  const gh = canPostReview();
 
   const handleApprove = useCallback(() => {
     if (window.__openReviewModal) {

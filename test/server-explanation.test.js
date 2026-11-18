@@ -12,7 +12,7 @@ import {
   explanationKey,
 } from "../src/server-explanation.js";
 
-async function fixture(t, explain) {
+async function fixture(t, explain, dependencies = {}) {
   const root = await mkdtemp(join(tmpdir(), "explanation-server-"));
   await mkdir(join(root, "public/walkthroughs"), { recursive: true });
   const review = {
@@ -22,7 +22,7 @@ async function fixture(t, explain) {
   };
   const save = () => writeFile(join(root, "public/walkthroughs/pr.json"), JSON.stringify(review));
   await save();
-  const server = createServer(createExplanationHandler({ root, explain }));
+  const server = createServer(createExplanationHandler({ root, explain, ...dependencies }));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(async () => {
     server.closeAllConnections();
@@ -170,4 +170,22 @@ test("malformed saved descriptions can be regenerated and do not poison export",
     assert.equal((await f.completed()).status, "complete");
   }
   assert.equal(calls, 4);
+});
+
+
+test("a scoped old-side preview cannot poison the full PR base cache", async t => {
+  const seen = [];
+  const baseline = "b".repeat(40), fullBase = "c".repeat(40);
+  const f = await fixture(t, async () => result, {
+    context: async meta => {
+      seen.push(meta.diffBaseSha);
+      return { base: { provenance: `committed snapshot ${meta.diffBaseSha || fullBase}` }, cleanup: async () => {} };
+    },
+    source: async () => ({ path: "example.js", content: "source", line: 1 }),
+  });
+  f.review.meta.diffBaseSha = baseline; await f.save();
+  assert.equal((await f.call("source", { reference: { path: "example.js", line: 1, revision: "base" } })).status, 200);
+  delete f.review.meta.diffBaseSha; await f.save();
+  for (let i = 0; i < 2; i++) assert.equal((await f.call("source", { reference: { path: "example.js", line: 1, revision: "base" } })).status, 200);
+  assert.deepEqual(seen, [baseline, undefined, fullBase]);
 });

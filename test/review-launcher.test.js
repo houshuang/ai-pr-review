@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 
-async function fixture(t, exitCode = 0) {
+async function fixture(t, exitCode = 0, empty = false) {
   const root = await mkdtemp(join(tmpdir(), "review-launcher-"));
   await mkdir(join(root, "bin"));
   await mkdir(join(root, "tools"));
@@ -20,7 +20,7 @@ async function fixture(t, exitCode = 0) {
   );
   await writeFile(
     join(root, "generator.mjs"),
-    `console.log('Repository research started.'); await new Promise(resolve=>setTimeout(resolve,300)); console.log('Writing walkthrough completed.'); console.log('Slug: owner-repo-42'); process.exit(${exitCode});`,
+    `console.log('Repository research started.'); await new Promise(resolve=>setTimeout(resolve,300)); console.log('Writing walkthrough completed.'); ${empty ? "console.log('No changes: true');" : "console.log('Slug: owner-repo-42');"} process.exit(${exitCode});`,
   );
   await write("lsof", "#!/bin/bash\nexit 0\n");
   await write("open", `#!/bin/bash\nprintf '%s' "$1" > '${root}/opened-url'\n`);
@@ -73,5 +73,13 @@ test("tee cannot mask a generator failure or open a failed walkthrough", async (
   assert.equal(result.code, 7);
   assert.equal(result.early, true);
   assert.match(result.log, /Generation failed \(exit code 7\)/);
+  await assert.rejects(readFile(join(result.root, "opened-url")), { code: "ENOENT" });
+});
+
+
+test("an empty scoped comparison exits successfully without opening a stale viewer", async t => {
+  const result = await fixture(t, 0, true);
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.output, /No changes: true/);
   await assert.rejects(readFile(join(result.root, "opened-url")), { code: "ENOENT" });
 });

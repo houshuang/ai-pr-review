@@ -188,7 +188,9 @@ export function DiffView({ file, mode, filePath, hunkKey, fileHunks, showExpandB
       }
       const changed = await expandContext(expandFilePath, dir, blockStart, findFile);
       if (changed) {
-        parsedFiles.value = { ...parsedFiles.value };
+        const expanded = findFile(expandFilePath);
+        const key = Object.keys(parsedFiles.value).find(key => parsedFiles.value[key] === expanded);
+        if (key) parsedFiles.value = { ...parsedFiles.value, [key]: { ...expanded } };
       }
     };
 

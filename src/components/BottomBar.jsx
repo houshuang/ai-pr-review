@@ -1,7 +1,7 @@
 import { h } from "preact";
 import { useCallback } from "preact/hooks";
 import {
-  data, diffViewMode, showComments, isGitHubPR, getProgress, actionPanelOpen,
+  data, diffViewMode, showComments, canPostReview, getProgress, actionPanelOpen,
 } from "../state";
 import { exportStaticHtml } from "../api";
 import { toggleChat, chatOpen } from "./ChatThread";
@@ -9,7 +9,7 @@ import { toggleChat, chatOpen } from "./ChatThread";
 export function BottomBar() {
   const progress = getProgress();
   const commentCount = data.value?.comments?.length || 0;
-  const gh = isGitHubPR();
+  const gh = canPostReview();
   const mode = diffViewMode.value;
   const pctWidth = progress.hunksTotal ? Math.round((progress.hunksReviewed / progress.hunksTotal) * 100) : 0;
 
