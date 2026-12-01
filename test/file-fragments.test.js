@@ -112,15 +112,16 @@ test("a section left with no lines keeps annotations that cite lines outside the
   assert.equal(fragment("m.ts", "lost").elsewhere[0].hunk.annotation, "nowhere near");
 });
 
-test("a deletion stays with the insertion replacing it, and an uncited block stays unallocated", () => {
+test("a deletion stays with the insertion replacing it, unchanged lines join the nearest change, and an uncited block stays unallocated", () => {
   const { fragment } = allocate(modifiedDiff, [
     { id: "top", hunks: [hunk("m.ts", 1, 2)] },
     { id: "change", hunks: [hunk("m.ts", 3, 3)] },
     { id: "far", hunks: [hunk("m.ts", 41, 41)] },
   ]);
   const content = (id) => fragment("m.ts", id).blocks.flatMap((block) => block.lines.map((line) => line.content.trim()));
-  assert.deepEqual(content("top"), ["one", "two"]);
-  assert.deepEqual(content("change"), ["-old three", "+new three", "four", "five", "six"]);
+  assert.deepEqual(content("top"), []);
+  assert.deepEqual(fragment("m.ts", "top").elsewhere.map(({ sectionId }) => sectionId), ["change"]);
+  assert.deepEqual(content("change"), ["one", "two", "-old three", "+new three", "four", "five", "six"]);
   assert.deepEqual(content("far"), ["forty", "-old forty-one", "+new forty-one", "forty-two"]);
   const shown = ["top", "change", "far"].flatMap(content);
   assert.ok(!shown.includes("+new eighty-one"));
@@ -162,4 +163,26 @@ test("the static export shows each line of a shared file once", () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("a section is never left holding only unchanged context lines", () => {
+  const diff = `diff --git a/s.ts b/s.ts
+--- a/s.ts
++++ b/s.ts
+@@ -10,5 +10,6 @@
+-old ten
++new ten
++new eleven
+ twelve
+ thirteen
+ fourteen
+`;
+  const { fragment } = allocate(diff, [
+    { id: "broad", hunks: [hunk("s.ts", 10, 14)] },
+    { id: "narrow", hunks: [hunk("s.ts", 10, 11)] },
+  ]);
+  const broad = fragment("s.ts", "broad");
+  assert.equal(broad.blocks.length, 0);
+  assert.deepEqual(broad.elsewhere.map(({ sectionId }) => sectionId), ["narrow"]);
+  assert.deepEqual(shownLines(fragment("s.ts", "narrow")), [undefined, 10, 11, 12, 13, 14]);
 });

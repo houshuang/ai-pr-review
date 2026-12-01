@@ -20,6 +20,20 @@ function ownersOf(file, block, claims) {
   // Uncited lines stay with their neighbour, so splitting a file never drops a changed line.
   for (let i = 1; i < owners.length; i++) owners[i] ??= owners[i - 1];
   for (let i = owners.length - 2; i >= 0; i--) owners[i] ??= owners[i + 1];
+
+  // A run of unchanged lines alone is not a diff; it reads with the change beside it.
+  const runs = [];
+  for (let start = 0, end; start < owners.length; start = end) {
+    end = start + 1;
+    while (end < owners.length && owners[end] === owners[start]) end++;
+    runs.push({ start, end, changed: block.lines.slice(start, end).some((line) => line.type !== "context") });
+  }
+  if (!runs.some((run) => run.changed)) return owners;
+  runs.forEach((run, i) => {
+    if (run.changed) return;
+    const neighbour = runs.slice(0, i).reverse().find((r) => r.changed) ?? runs.slice(i + 1).find((r) => r.changed);
+    owners.fill(owners[neighbour.start], run.start, run.end);
+  });
   return owners;
 }
 
